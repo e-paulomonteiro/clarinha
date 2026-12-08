@@ -2447,5 +2447,66 @@ playMusic=function(key){mus.want=key;if(MBAD[key]){maudStop();return _playMusicS
   maudGet(key).play().catch(()=>{MBAD[key]=1;if(maudCur===key){maudCur=null;_playMusicS(key)}})};
 stopMusic=function(){maudStop();_stopMusicS()};
 </script>
+<script>
+/* ================= Controle (Xbox 360 / Xbox One / genéricos) ================= */
+try{if("gamepadInputEmulation" in navigator)navigator.gamepadInputEmulation="gamepad"}catch(e){}
+document.head.insertAdjacentHTML("beforeend",`<style>.gpfocus{outline:4px solid #ffc83d!important;outline-offset:3px;box-shadow:0 0 0 9px rgba(255,200,61,.35)!important;position:relative;z-index:2}
+#gpHint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:#2d1b47;color:#fff;font:700 14px Nunito,sans-serif;padding:8px 16px;border-radius:999px;z-index:99;opacity:0;transition:opacity .4s;pointer-events:none}</style>`);
+const GP={prev:{},on:false,mode:null,held:{},rep:{},focus:null};
+function gpKey(code,down){const key=code==="Space"?" ":code.replace(/^Key|^Digit/,"");dispatchEvent(new KeyboardEvent(down?"keydown":"keyup",{code,key,bubbles:true,cancelable:true}))}
+function gpHint(t){let h=$("gpHint");if(!h){h=document.createElement("div");h.id="gpHint";document.body.appendChild(h)}h.textContent=t;h.style.opacity=1;clearTimeout(gpHint.t);gpHint.t=setTimeout(()=>h.style.opacity=0,3500)}
+function gpMenuMode(){return $("scr-jogo").hidden||!$("modal").hidden}
+function gpRoot(){if(!$("modal").hidden)return $("modal");return document.body}
+function gpVisible(el){if(el.disabled||el.closest("[hidden]"))return false;const r=el.getBoundingClientRect();if(r.width<4||r.height<4)return false;const st=getComputedStyle(el);return st.visibility!=="hidden"&&st.display!=="none"&&!el.closest(".tbtn,.tctl")}
+function gpItems(){return[...gpRoot().querySelectorAll("button,[data-lv],a[href]")].filter(gpVisible).filter(el=>!/Começar do zero/.test(el.textContent)).filter(el=>$("modal").hidden?!el.closest("#modal"):true).filter(el=>$("scr-jogo").hidden?!el.closest("#scr-jogo"):true)}
+function gpSetFocus(el){if(GP.focus&&GP.focus!==el)GP.focus.classList.remove("gpfocus");GP.focus=el;if(el){el.classList.add("gpfocus");try{el.focus({preventScroll:true})}catch(e){}el.scrollIntoView({block:"nearest",inline:"nearest",behavior:"smooth"})}}
+function gpEnsureFocus(){const items=gpItems();if(GP.focus&&items.includes(GP.focus))return items;
+  const pick=items.find(e=>e.matches(".btn.main,[data-a='resume'],[data-pick]"))||items[0];gpSetFocus(pick||null);return items}
+function gpMove(dx,dy){const items=gpEnsureFocus();if(!GP.focus)return;const a=GP.focus.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;let best=null,bs=1e9;
+  for(const el of items){if(el===GP.focus)continue;const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,ddx=x-ax,ddy=y-ay;
+    const along=dx?ddx*dx:ddy*dy;if(along<=4)continue;const across=dx?Math.abs(ddy):Math.abs(ddx);const s=along+across*2.5;if(s<bs){bs=s;best=el}}
+  if(best){gpSetFocus(best);if(typeof sfx==="function")sfx("coin")}}
+function gpBack(){if(!$("modal").hidden){const b=$("modal").querySelector("[data-a='resume'],[data-a='later'],[data-a='close']");if(b){b.click();return}return}
+  if(!$("scr-mapa").hidden){$("btnBackCam")&&$("btnBackCam").click();return}}
+function gpPoll(){let pads=[];try{pads=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[]}catch(e){pads=[]}
+  const p=pads.find(x=>x.connected&&x.mapping==="standard")||pads.find(x=>x.connected);
+  if(!p){requestAnimationFrame(gpPoll);return}
+  if(!GP.on){GP.on=true;gpHint("Controle conectado! Ⓐ pula · Ⓑ ação · Ⓨ troca de amiga · START pausa")}
+  const b=i=>!!(p.buttons[i]&&(p.buttons[i].pressed||p.buttons[i].value>.5)),ax=p.axes||[];
+  const st={left:b(14)||ax[0]<-.5,right:b(15)||ax[0]>.5,up:b(12)||ax[1]<-.5,down:b(13)||ax[1]>.5,
+    a:b(0),b:b(1),x:b(2),y:b(3),lb:b(4),rb:b(5),lt:b(6),rt:b(7),back:b(8),start:b(9)};
+  const pr=GP.prev,edge=k=>st[k]&&!pr[k],rel=k=>!st[k]&&pr[k];
+  const menu=gpMenuMode(),race=!menu&&G&&G.mode==="kart";
+  const want=menu?"menu":race?"race":"play";
+  if(want!==GP.mode){for(const c in GP.held)if(GP.held[c])gpKey(c,false);GP.held={};GP.mode=want;if(want!=="menu"&&GP.focus){GP.focus.classList.remove("gpfocus");GP.focus=null}}
+  const hold=(code,on)=>{if(on&&!GP.held[code]){GP.held[code]=true;gpKey(code,true)}else if(!on&&GP.held[code]){GP.held[code]=false;gpKey(code,false)}};
+  const tap=code=>{gpKey(code,true);gpKey(code,false)};
+  if(want==="menu"){const now=performance.now();
+    const sig=["camarim","mapa","jogo"].find(k=>!$("scr-"+k).hidden)+"|"+(!$("modal").hidden?$("modal").innerHTML.length:0);
+    if(sig!==GP.sig){GP.sig=sig;if(GP.used)setTimeout(gpEnsureFocus,60)}
+    if(Object.values(st).some(Boolean))GP.used=true;
+    for(const[k,dx,dy]of[["left",-1,0],["right",1,0],["up",0,-1],["down",0,1]]){
+      if(edge(k)){gpMove(dx,dy);GP.rep[k]=now+380}else if(st[k]&&now>(GP.rep[k]||0)){gpMove(dx,dy);GP.rep[k]=now+140}}
+    if(edge("a")||edge("start")){const had=GP.focus&&gpItems().includes(GP.focus);gpEnsureFocus();if(had&&GP.focus)GP.focus.click()}
+    if(edge("b"))gpBack();
+    if(edge("lb")||edge("rb")){gpEnsureFocus()}
+  }else if(want==="play"){
+    hold("ArrowLeft",st.left);hold("ArrowRight",st.right);hold("Space",st.a||st.up);
+    if(edge("b")||edge("x"))tap("KeyE");
+    if(edge("y")||edge("rb"))tap("Tab");
+    if(edge("lb")&&G)switchTo((G.leader+2)%3);
+    if(edge("start"))tap("Escape");
+  }else{
+    hold("ArrowLeft",st.left);hold("ArrowRight",st.right);
+    hold("ArrowUp",st.a||st.b||st.rt);hold("ArrowDown",st.x||st.lt||st.down);
+    if(edge("y"))tap("Space");
+    if(edge("start"))tap("Escape");
+  }
+  GP.prev=st;requestAnimationFrame(gpPoll)}
+addEventListener("gamepadconnected",()=>{gpHint("Controle conectado! Aperte qualquer botão.")});
+addEventListener("gamepaddisconnected",()=>{GP.on=false;gpHint("Controle desconectado")});
+requestAnimationFrame(gpPoll);
+
+</script>
 </body>
 </html>
